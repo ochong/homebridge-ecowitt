@@ -21,11 +21,11 @@ export class ThermoHygroBaroSensor extends ThermoHygroSensor {
     this.relativePressureSensor = new OccupancySensor(platform, accessory, 'Relative Pressure');
   }
 
-  updateRelativePressure(baromabs) {
-    this.absolutePressureSensor.updateName(`Abs. Pressure: ${Math.round(Utils.tohPa(baromabs)).toString()} hPa`);
+  updateRelativePressure(baromrel) {
+    this.relativePressureSensor.updateName(`Rel. Pressure: ${Math.round(Utils.tohPa(baromrel)).toString()} hPa`);
   }
 
-  updateAbsolutePressure(baromrel) {
-    this.relativePressureSensor.updateName(`Rel. Pressure: ${Math.round(Utils.tohPa(baromrel)).toString()} hPa`);
+  updateAbsolutePressure(baromabs) {
+    this.absolutePressureSensor.updateName(`Abs. Pressure: ${Math.round(Utils.tohPa(baromabs)).toString()} hPa`);
   }
 }

@@ -99,8 +99,9 @@ export class EcowittPlatform implements DynamicPlatformPlugin {
 
       if (this.config.unregister){
         this.unregisterAccessories();
+      } else {
+        this.unregisterHiddenAccessories();
       }
-
 
       this.dataReportServer.listen(this.config.port, () => {
         this.log.info('Listening for data reports on: %s', this.dataReportServer.url);
@@ -175,6 +176,60 @@ export class EcowittPlatform implements DynamicPlatformPlugin {
     this.log.info('Unregistering cached accessories:', this.accessories.length);
     this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, this.accessories);
     this.accessories.length = 0;
+  }
+
+  //----------------------------------------------------------------------------
+
+  /**
+   * Removes cached accessories whose sensor group is hidden in the config. They
+   * are never updated, so they would keep showing their last values forever.
+   */
+
+  unregisterHiddenAccessories() {
+    const hiddenUuids = new Set<string>();
+
+    const addHidden = (hide: boolean, types: string[], channels = 0) => {
+      if (hide) {
+        for (const type of types) {
+          if (channels === 0) {
+            hiddenUuids.add(this.sensorUuid(type));
+          }
+          for (let channel = 1; channel <= channels; channel++) {
+            hiddenUuids.add(this.sensorUuid(type, channel));
+          }
+        }
+      }
+    };
+
+    addHidden(this.config?.thbin?.hide, ['GW1000', 'GW1100', 'GW2000']);
+    addHidden(this.config?.ws?.hide, ['WH65']);
+    addHidden(this.config?.th?.hide, ['WH31'], 8);
+    addHidden(this.config?.pm25?.hide, ['WH41'], 4);
+    addHidden(this.config?.soil?.hide, ['WH51'], 8);
+    addHidden(this.config?.leak?.hide, ['WH55'], 4);
+    addHidden(this.config?.lightning?.hide, ['WH57']);
+    addHidden(this.config?.tf?.hide, ['WN34'], 8);
+
+    const hidden = this.accessories.filter(accessory => hiddenUuids.has(accessory.UUID));
+
+    if (hidden.length > 0) {
+      this.log.info('Removing hidden accessories:', hidden.map(accessory => accessory.displayName).join(', '));
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, hidden);
+
+      for (const accessory of hidden) {
+        this.accessories.splice(this.accessories.indexOf(accessory), 1);
+      }
+    }
+  }
+
+  //----------------------------------------------------------------------------
+
+  sensorId(type: string, channel = 0) {
+    return this.config.mac + '-' + type + (channel > 0 ? '-' + channel.toString() : '');
+  }
+
+  sensorUuid(type: string, channel = 0) {
+    return this.api.hap.uuid.generate(this.sensorId(type, channel));
   }
 
   //----------------------------------------------------------------------------
@@ -260,11 +315,8 @@ export class EcowittPlatform implements DynamicPlatformPlugin {
     this.log.info('StationInfo:', JSON.stringify(this.baseStationInfo, undefined, 2));
 
     for (const sensor of this.baseStationInfo.sensors) {
-      const sensorId = this.config.mac +
-        '-' +
-        sensor.type +
-        (sensor.channel > 0 ? '-' + sensor.channel.toString() : '');
-      const uuid = this.api.hap.uuid.generate(sensorId);
+      const sensorId = this.sensorId(sensor.type, sensor.channel);
+      const uuid = this.sensorUuid(sensor.type, sensor.channel);
 
       this.log.info('sensorId:', sensorId, 'uuid:', uuid);
 
